@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+  <title>POS Soma Chicken - Thermal & Pengaturan Toko</title>
+  <!-- Tailwind + Font Awesome + SheetJS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+  <style>
+    .transition-smooth { transition: all 0.2s ease-in-out; }
+    .card-hover:hover { transform: translateY(-2px); box-shadow: 0 10px 20px rgba(0,0,0,0.1); }
+    button:active { transform: scale(0.97); }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #f1f1f1; border-radius: 10px; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+    .login-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0,0,0,0.75);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+    }
+    @media print {
+      body * { visibility: hidden; }
+      .print-receipt, .print-receipt * { visibility: visible; }
+      .print-receipt {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 80mm;
+        font-family: 'Courier New', monospace;
+        font-size: 12px;
+        margin: 0;
+        padding: 4mm;
+      }
+      .no-print, .no-print * { display: none !important; }
+    }
+  </style>
+</head>
+<body class="bg-gray-100 font-sans antialiased">
+
+<!-- Login Overlay -->
+<div id="loginContainer" class="login-overlay">
+  <div class="bg-white rounded-2xl shadow-2xl p-8 w-full max-w-md">
+    <div class="text-center mb-6">
+      <i class="fas fa-drumstick-bite text-red-600 text-5xl"></i>
+      <h2 class="text-2xl font-bold mt-2 text-gray-800">Soma Chicken POS</h2>
+      <p class="text-gray-500">Silakan login untuk melanjutkan</p>
+    </div>
+    <div class="mb-4">
+      <label class="block text-gray-700">Username</label>
+      <input type="text" id="loginUsername" class="w-full border rounded-lg p-2 mt-1" placeholder="admin">
+    </div>
+    <div class="mb-6">
+      <label class="block text-gray-700">Password</label>
+      <input type="password" id="loginPassword" class="w-full border rounded-lg p-2 mt-1" placeholder="••••">
+    </div>
+    <button id="loginBtn" class="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-2 rounded-xl transition">Masuk</button>
+    <p class="text-xs text-center text-gray-400 mt-4">Default: admin / admin</p>
+  </div>
+</div>
+
+<!-- Main App -->
+<div id="appContent" style="display: none;">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+    <!-- Header Merah -->
+    <div class="flex flex-col md:flex-row justify-between items-center mb-6 gap-3">
+      <div class="flex items-center gap-3">
+        <div class="bg-red-600 p-2 rounded-xl shadow-md">
+          <i class="fas fa-drumstick-bite text-white text-2xl"></i>
+        </div>
+        <h1 class="text-2xl md:text-3xl font-bold text-gray-800">Soma Chicken <span class="text-red-600">POS Modern</span></h1>
+      </div>
+      <div class="text-sm bg-white px-4 py-2 rounded-full shadow text-gray-500">
+        <i class="fas fa-store mr-1"></i> Kasir Aktif | <span id="taxRateBadge">Pajak 0%</span>
+        <button id="logoutBtn" class="ml-3 text-red-500 hover:text-red-700"><i class="fas fa-sign-out-alt"></i> Logout</button>
+      </div>
+    </div>
+
+    <!-- Tab Navigation Merah -->
+    <div class="flex flex-wrap border-b border-gray-200 bg-white rounded-t-xl shadow-sm overflow-x-auto">
+      <button class="tab-btn active-tab px-5 py-3 font-semibold text-red-600 border-b-2 border-red-600 transition" data-tab="cashier">
+        <i class="fas fa-cash-register mr-2"></i> Kasir
+      </button>
+      <button class="tab-btn px-5 py-3 font-semibold text-gray-600 hover:text-red-500 transition" data-tab="menu">
+        <i class="fas fa-utensils mr-2"></i> Manajemen Menu
+      </button>
+      <button class="tab-btn px-5 py-3 font-semibold text-gray-600 hover:text-red-500 transition" data-tab="promo">
+        <i class="fas fa-tags mr-2"></i> Promo & Diskon
+      </button>
+      <button class="tab-btn px-5 py-3 font-semibold text-gray-600 hover:text-red-500 transition" data-tab="tax">
+        <i class="fas fa-percent mr-2"></i> Pajak
+      </button>
+      <button class="tab-btn px-5 py-3 font-semibold text-gray-600 hover:text-red-500 transition" data-tab="store">
+        <i class="fas fa-store mr-2"></i> Pengaturan Toko
+      </button>
+      <button class="tab-btn px-5 py-3 font-semibold text-gray-600 hover:text-red-500 transition" data-tab="report">
+        <i class="fas fa-chart-line mr-2"></i> Laporan
+      </button>
+    </div>
+
+    <!-- Konten Tab -->
+    <div class="bg-white rounded-b-xl shadow-lg p-4 md:p-6">
+      <!-- Tab Kasir -->
+      <div id="cashierTab" class="tab-content">
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div class="lg:col-span-2">
+            <div class="flex justify-between items-center mb-4 flex-wrap gap-2">
+              <h2 class="text-xl font-bold text-gray-700"><i class="fas fa-list-ul text-red-500 mr-2"></i>Menu Soma Chicken</h2>
+              <div class="relative">
+                <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"></i>
+                <input type="text" id="searchMenu" placeholder="Cari menu..." class="pl-9 pr-3 py-1 border border-gray-300 rounded-lg text-sm focus:ring-red-500 focus:border-red-500">
+              </div>
+            </div>
+            <div id="menuGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-4 max-h-[500px] overflow-y-auto p-1"></div>
+          </div>
+          <!-- Keranjang -->
+          <div class="bg-gray-50 rounded-2xl p-4 shadow-inner border border-gray-100">
+            <div class="flex justify-between items-center border-b pb-2 mb-3">
+              <h2 class="text-xl font-bold text-gray-700"><i class="fas fa-shopping-basket text-red-500 mr-2"></i>Keranjang</h2>
+              <button id="clearCartBtn" class="text-red-500 text-sm hover:bg-red-50 px-2 py-1 rounded"><i class="fas fa-trash-alt"></i> Kosongkan</button>
+            </div>
+            <div id="cartItems" class="space-y-2 max-h-[280px] overflow-y-auto mb-4"></div>
+            <div class="border-t pt-3 space-y-2">
+              <div class="flex justify-between text-gray-600"><span>Subtotal</span><span id="subtotal">Rp0</span></div>
+              <div class="flex justify-between items-center">
+                <label class="text-gray-600 font-medium">Promo</label>
+                <select id="promoSelect" class="border rounded-lg px-2 py-1 text-sm w-44 bg-white">
+                  <option value="">-- Pilih Promo --</option>
+                </select>
+              </div>
+              <div class="flex justify-between text-green-700 font-semibold"><span>Diskon</span><span id="discountAmount">Rp0</span></div>
+              <div class="flex justify-between text-gray-600"><span>Pajak <span id="taxRateDisplay">0%</span></span><span id="taxAmount">Rp0</span></div>
+              <div class="flex justify-between text-xl font-bold text-red-700"><span>Total + Pajak</span><span id="totalPayment">Rp0</span></div>
+              <button id="checkoutBtn" class="w-full mt-4 bg-red-600 hover:bg-red-700 text-white font-bold py-3 rounded-xl shadow-lg transition-smooth flex items-center justify-center gap-2"><i class="fas fa-receipt"></i> Proses Transaksi</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab Manajemen Menu -->
+      <div id="menuTab" class="tab-content hidden">
+        <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6">
+          <h2 class="text-2xl font-bold text-gray-700"><i class="fas fa-edit text-red-500"></i> Daftar Menu Soma</h2>
+          <button id="openMenuModalBtn" class="bg-red-600 text-white px-4 py-2 rounded-xl shadow hover:bg-red-700 transition"><i class="fas fa-plus mr-1"></i> Tambah Menu</button>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="min-w-full bg-white border border-gray-200 rounded-xl overflow-hidden">
+            <thead class="bg-gray-100"><tr><th class="py-2 px-4">ID</th><th>Nama</th><th>Harga</th><th>Kategori</th><th>Aksi</th></tr></thead>
+            <tbody id="menuTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Tab Promo -->
+      <div id="promoTab" class="tab-content hidden">
+        <div class="flex justify-between items-center mb-6 flex-wrap gap-3">
+          <h2 class="text-2xl font-bold text-gray-700"><i class="fas fa-percent text-red-500"></i> Daftar Promo</h2>
+          <button id="openPromoModalBtn" class="bg-green-600 text-white px-4 py-2 rounded-xl shadow hover:bg-green-700 transition"><i class="fas fa-plus"></i> Tambah Promo</button>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="min-w-full bg-white border"><thead class="bg-gray-100"><tr><th>Kode</th><th>Jenis</th><th>Nilai</th><th>Status</th><th>Aksi</th></tr></thead><tbody id="promoTableBody"></tbody></table>
+        </div>
+      </div>
+
+      <!-- Tab Pajak -->
+      <div id="taxTab" class="tab-content hidden">
+        <div class="max-w-md mx-auto bg-gray-50 p-6 rounded-xl shadow">
+          <h2 class="text-2xl font-bold text-gray-800 mb-4"><i class="fas fa-calculator text-red-500"></i> Pengaturan Pajak (Tax)</h2>
+          <div class="mb-4">
+            <label class="block text-gray-700 font-medium">Persentase Pajak (%)</label>
+            <input type="number" id="taxRateInput" step="0.5" class="w-full border rounded-lg p-3 mt-1 text-lg" placeholder="Misal: 10">
+            <p class="text-xs text-gray-400 mt-1">Pajak dihitung dari total setelah diskon</p>
+          </div>
+          <button id="saveTaxBtn" class="bg-red-600 hover:bg-red-700 text-white px-6 py-2 rounded-lg transition"><i class="fas fa-save"></i> Simpan Pajak</button>
+        </div>
+      </div>
+
+      <!-- Tab Pengaturan Toko (Alamat & Telepon) -->
+      <div id="storeTab" class="tab-content hidden">
+        <div class="max-w-lg mx-auto bg-gray-50 p-6 rounded-xl shadow">
+          <h2 class="text-2xl font-bold text-gray-800 mb-4"><i class="fas fa-building text-red-500"></i> Informasi Toko</h2>
+          <div class="mb-4">
+            <label class="block text-gray-700 font-medium">Nama Toko</label>
+            <input type="text" id="storeName" class="w-full border rounded-lg p-3 mt-1" placeholder="Soma Chicken">
+          </div>
+          <div class="mb-4">
+            <label class="block text-gray-700 font-medium">Alamat Toko</label>
+            <textarea id="storeAddress" rows="2" class="w-full border rounded-lg p-3 mt-1" placeholder="Jl. Raya No.123, Kediri"></textarea>
+          </div>
+          <div class="mb-4">
+            <label class="block text-gray-700 font-medium">Nomor Telepon</label>
+            <input type="text" id="storePhone" class="w-full border rounded-lg p-3 mt-1" placeholder="0812-3456-7890">
+          </div>
+          <div class="mb-4">
+            <label class="block text-gray-700 font-medium">Footer Catatan (Opsional)</label>
+            <input type="text" id="storeFooter" class="w-full border rounded-lg p-3 mt-1" placeholder="Terima kasih telah berbelanja">
+          </div>
+          <button id="saveStoreBtn" class="bg-red-600 hover:bg-red-700 text-white px-6 py-2 rounded-lg transition"><i class="fas fa-save"></i> Simpan Pengaturan Toko</button>
+          <p class="text-xs text-gray-500 mt-3">* Data akan langsung digunakan pada struk thermal.</p>
+        </div>
+      </div>
+
+      <!-- Tab Laporan -->
+      <div id="reportTab" class="tab-content hidden">
+        <div class="flex justify-between items-center mb-6 flex-wrap gap-3">
+          <h2 class="text-2xl font-bold text-gray-700"><i class="fas fa-file-excel text-green-600"></i> Riwayat Transaksi</h2>
+          <button id="downloadExcelBtn" class="bg-green-600 text-white px-5 py-2 rounded-xl shadow hover:bg-green-700 transition"><i class="fas fa-download"></i> Download Laporan (Excel)</button>
+        </div>
+        <div class="overflow-x-auto max-h-[500px] overflow-y-auto">
+          <table class="min-w-full border text-sm">
+            <thead class="sticky top-0 bg-gray-200"><tr><th>ID</th><th>Tanggal</th><th>Item</th><th>Subtotal</th><th>Diskon</th><th>Pajak</th><th>Total</th><th>Promo</th></tr></thead>
+            <tbody id="reportTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL CETAK / RINGKASAN PESANAN (POPUP REMINDER) -->
+<div id="receiptModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 hidden transition-all">
+  <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md max-h-[90vh] overflow-y-auto m-4">
+    <div class="sticky top-0 bg-white border-b px-6 py-4 flex justify-between items-center">
+      <h3 class="text-xl font-bold text-gray-800"><i class="fas fa-receipt text-red-600"></i> Ringkasan Pesanan</h3>
+      <button id="closeReceiptModalBtn" class="text-gray-400 hover:text-gray-600"><i class="fas fa-times text-xl"></i></button>
+    </div>
+    <div class="p-6">
+      <!-- Area struk yang akan dicetak (thermal ready) -->
+      <div id="printReceiptContent" class="print-receipt" style="font-family: monospace; font-size: 12px; background: white; padding: 8px;"></div>
+      <div class="mt-6 flex gap-3 no-print">
+        <button id="cancelReceiptBtn" class="flex-1 border border-gray-300 text-gray-700 py-2 rounded-lg">Tutup</button>
+        <button id="printThermalBtn" class="flex-1 bg-red-600 hover:bg-red-700 text-white py-2 rounded-lg flex items-center justify-center gap-2"><i class="fas fa-print"></i> Cetak Struk (Thermal)</button>
+      </div>
+      <p class="text-xs text-center text-gray-400 mt-3 no-print">* Klik Cetak, lalu pilih printer thermal Anda pada dialog print.</p>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Menu & Promo (sama seperti sebelumnya, disederhanakan) -->
+<div id="menuModal" class="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center hidden z-50"><div class="bg-white rounded-2xl p-6 w-full max-w-md"><h3 id="menuModalTitle" class="text-xl font-bold mb-4">Tambah Menu</h3><input type="hidden" id="editMenuId"><div class="mb-3"><label>Nama Menu</label><input id="menuName" class="w-full border rounded-lg p-2"></div><div class="mb-3"><label>Harga (Rp)</label><input id="menuPrice" type="number" class="w-full border rounded-lg p-2"></div><div class="mb-4"><label>Kategori</label><input id="menuCategory" class="w-full border rounded-lg p-2"></div><div class="flex justify-end gap-3"><button id="closeMenuModal" class="px-4 py-2 border rounded-lg">Batal</button><button id="saveMenuBtn" class="px-4 py-2 bg-red-600 text-white rounded-lg">Simpan</button></div></div></div>
+<div id="promoModal" class="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center hidden z-50"><div class="bg-white rounded-2xl p-6 w-full max-w-md"><h3 id="promoModalTitle" class="text-xl font-bold mb-4">Tambah Promo</h3><input type="hidden" id="editPromoId"><div class="mb-3"><label>Kode Promo</label><input id="promoCode" class="w-full border rounded-lg p-2"></div><div class="mb-3"><label>Jenis</label><select id="promoType" class="w-full border rounded-lg p-2"><option value="percentage">Persen (%)</option><option value="fixed">Potongan Nominal (Rp)</option></select></div><div class="mb-3"><label>Nilai</label><input id="promoValue" type="number" class="w-full border rounded-lg p-2"></div><div class="mb-4 flex items-center"><input type="checkbox" id="promoActive" class="mr-2" checked> <label>Aktif</label></div><div class="flex justify-end gap-3"><button id="closePromoModal" class="px-4 py-2 border rounded-lg">Batal</button><button id="savePromoBtn" class="px-4 py-2 bg-green-600 text-white rounded-lg">Simpan</button></div></div></div>
+
+<script>
+  // ---------- Data ----------
+  let menus = [];
+  let promos = [];
+  let transactions = [];
+  let cart = [];
+  let taxRate = 0;
+  
+  // Data toko default
+  let storeInfo = {
+    name: "SOMA CHICKEN",
+    address: "Jl. Raya No.123, Kediri",
+    phone: "0812-3456-7890",
+    footer: "Terima kasih telah berbelanja"
+  };
+
+  const generateId = () => Date.now() + '-' + Math.random().toString(36).substr(2, 6);
+  const formatRupiah = (num) => 'Rp' + num.toLocaleString('id-ID');
+
+  function initMenuFromImage() {
+    return [
+      { id: 'm1', name: 'Whole Chicken Original', price: 65000, category: 'Ayam Utuh' },
+      { id: 'm2', name: 'Whole Chicken + French Fries', price: 75000, category: 'Ayam Utuh' },
+      { id: 'm3', name: 'Whole Chicken Komplit (dgn sambal & sayur)', price: 80000, category: 'Ayam Utuh' },
+      { id: 'm4', name: 'Nasi Goreng Soma', price: 14000, category: 'Nasi Goreng' },
+      { id: 'm5', name: 'Nasi Goreng + Telur', price: 15500, category: 'Nasi Goreng' },
+      { id: 'm6', name: 'Nasi Goreng + Sayap', price: 20000, category: 'Nasi Goreng' },
+      { id: 'm7', name: 'Mie Goreng Soma', price: 13000, category: 'Mie Goreng' },
+      { id: 'm8', name: 'Mie Goreng + Telur', price: 14500, category: 'Mie Goreng' },
+      { id: 'm9', name: 'Ayam Sayap Original', price: 9500, category: 'Ayam Original' },
+      { id: 'm10', name: 'Paha Bawah Original', price: 10500, category: 'Ayam Original' },
+      { id: 'm11', name: 'Paha Atas / Dada Original', price: 12500, category: 'Ayam Original' },
+      { id: 'm12', name: 'Paket Santap 1: Chicken Burger', price: 18000, category: 'Paket Somantap' },
+      { id: 'm13', name: 'Paket Santap 2: Onion Ring + Fries + Cherry Ayam + Lychee Tea', price: 16000, category: 'Paket Somantap' },
+      { id: 'm14', name: 'Paket Santap 3: 2 pcs Chicken Strips + Nasi + Milo', price: 19000, category: 'Paket Somantap' },
+      { id: 'm15', name: 'Paket Santap 4: Chicken Steak + Nasi + Lychee Tea', price: 23500, category: 'Paket Somantap' },
+      { id: 'm16', name: 'Paket Santap 5: Hot Chicken Cheese Sayap + Nasi + Lychee Tea', price: 26500, category: 'Paket Somantap' },
+      { id: 'm17', name: 'Paket Geprek 1: Nasi + Geprek Tanpa Tulang + Es Teh', price: 15000, category: 'Ayam Geprek' },
+      { id: 'm18', name: 'Paket Geprek 2: Nasi + Geprek Sayap + Paha Bawah + Es Teh', price: 18000, category: 'Ayam Geprek' },
+      { id: 'm19', name: 'Paket Geprek 3: Nasi + Geprek Dada + Paha Atas + Es Teh', price: 21500, category: 'Ayam Geprek' },
+      { id: 'm20', name: 'Paket Geprek 4: Nasi + Penyet Sayap + Paha Bawah + Es Teh', price: 18000, category: 'Ayam Penyet' },
+      { id: 'm21', name: 'Paket Soma Hemat 1 (Nasi + Ayam Sayap + Es Teh) - Take Away', price: 11500, category: 'Paket Hemat' },
+      { id: 'm22', name: 'Paket Soma Hemat 2 (Nasi + Paha Bawah + Es Teh)', price: 15500, category: 'Paket Hemat' },
+      { id: 'm23', name: 'Paket Soma Hemat 3 (Nasi + Paha Atas/Dada + Es Teh)', price: 19000, category: 'Paket Hemat' },
+      { id: 'm24', name: 'Chicken Strips', price: 15000, category: 'Snack' },
+      { id: 'm25', name: 'Fresh Fries', price: 10000, category: 'Snack' },
+      { id: 'm26', name: 'Hot Cheese Potato Wedges', price: 12500, category: 'Snack' },
+      { id: 'm27', name: 'Hot Cheese Chicken Strips', price: 17000, category: 'Snack' },
+      { id: 'm28', name: 'Lychee Tea', price: 5000, category: 'Minuman' },
+      { id: 'm29', name: 'Ice Capucino', price: 8000, category: 'Minuman' },
+      { id: 'm30', name: 'Capucino Float', price: 11000, category: 'Minuman' },
+      { id: 'm31', name: 'Milo', price: 7000, category: 'Minuman' },
+      { id: 'm32', name: 'Milo Float', price: 11000, category: 'Minuman' },
+      { id: 'm33', name: 'Ice Cream', price: 5000, category: 'Minuman' },
+      { id: 'm34', name: 'Es Teh', price: 4000, category: 'Minuman' },
+      { id: 'm35', name: 'Teh Panas', price: 4000, category: 'Minuman' },
+      { id: 'm36', name: 'Air Mineral Botol', price: 5000, category: 'Minuman' },
+    ];
+  }
+
+  function saveData() {
+    localStorage.setItem('soma_menus', JSON.stringify(menus));
+    localStorage.setItem('soma_promos', JSON.stringify(promos));
+    localStorage.setItem('soma_transactions', JSON.stringify(transactions));
+    localStorage.setItem('soma_taxRate', taxRate);
+    localStorage.setItem('soma_store', JSON.stringify(storeInfo));
+  }
+
+  function loadData() {
+    const storedMenus = localStorage.getItem('soma_menus');
+    const storedPromos = localStorage.getItem('soma_promos');
+    const storedTransactions = localStorage.getItem('soma_transactions');
+    const storedTax = localStorage.getItem('soma_taxRate');
+    const storedStore = localStorage.getItem('soma_store');
+    menus = storedMenus ? JSON.parse(storedMenus) : initMenuFromImage();
+    promos = storedPromos ? JSON.parse(storedPromos) : [
+      { id: 'p1', code: 'HEMAAT10', type: 'percentage', value: 10, active: true },
+      { id: 'p2', code: 'DISKON5RB', type: 'fixed', value: 5000, active: true }
+    ];
+    transactions = storedTransactions ? JSON.parse(storedTransactions) : [];
+    taxRate = storedTax ? parseFloat(storedTax) : 0;
+    if (storedStore) storeInfo = JSON.parse(storedStore);
+    else saveData(); // simpan default
+    updateTaxUI();
+    updateStoreUI();
+  }
+
+  function updateTaxUI() {
+    document.getElementById('taxRateDisplay').innerText = taxRate + '%';
+    document.getElementById('taxRateBadge').innerHTML = `Pajak ${taxRate}%`;
+    if (document.getElementById('taxRateInput')) document.getElementById('taxRateInput').value = taxRate;
+  }
+  
+  function updateStoreUI() {
+    if(document.getElementById('storeName')) document.getElementById('storeName').value = storeInfo.name;
+    if(document.getElementById('storeAddress')) document.getElementById('storeAddress').value = storeInfo.address;
+    if(document.getElementById('storePhone')) document.getElementById('storePhone').value = storeInfo.phone;
+    if(document.getElementById('storeFooter')) document.getElementById('storeFooter').value = storeInfo.footer;
+  }
+
+  function calculateTax(subtotalAfterDiscount) { return (subtotalAfterDiscount * taxRate) / 100; }
+  function getSubtotal() { return cart.reduce((sum, item) => sum + (item.price * item.quantity), 0); }
+  function getAppliedDiscount(subtotal, promoCode) {
+    if (!promoCode) return 0;
+    const promo = promos.find(p => p.code === promoCode && p.active);
+    if (!promo) return 0;
+    if (promo.type === 'percentage') return (subtotal * promo.value) / 100;
+    return Math.min(promo.value, subtotal);
+  }
+  function updateCartSummary() {
+    const subtotal = getSubtotal();
+    const promoSelect = document.getElementById('promoSelect');
+    const selectedCode = promoSelect ? promoSelect.value : '';
+    const discount = getAppliedDiscount(subtotal, selectedCode);
+    const afterDiscount = subtotal - discount;
+    const taxAmount = calculateTax(afterDiscount);
+    const total = afterDiscount + taxAmount;
+    document.getElementById('subtotal').innerText = formatRupiah(subtotal);
+    document.getElementById('discountAmount').innerText = formatRupiah(discount);
+    document.getElementById('taxAmount').innerText = formatRupiah(taxAmount);
+    document.getElementById('totalPayment').innerText = formatRupiah(total);
+  }
+  function renderPromoSelect() {
+    const select = document.getElementById('promoSelect');
+    let html = '<option value="">-- Tanpa Promo --</option>';
+    promos.filter(p => p.active).forEach(p => { const diskonText = p.type === 'percentage' ? `${p.value}%` : `Rp${p.value.toLocaleString()}`; html += `<option value="${escapeHtml(p.code)}">${escapeHtml(p.code)} (${diskonText})</option>`; });
+    select.innerHTML = html;
+    select.onchange = () => updateCartSummary();
+  }
+
+  // Fungsi untuk menampilkan popup ringkasan pesanan + cetak thermal, dengan data toko terbaru
+  function showReceiptPopup(transactionData) {
+    const modal = document.getElementById('receiptModal');
+    const contentDiv = document.getElementById('printReceiptContent');
+    const dateStr = new Date(transactionData.date).toLocaleString('id-ID');
+    let itemsHtml = '';
+    transactionData.items.forEach(item => {
+      itemsHtml += `<div style="display: flex; justify-content: space-between;"><span>${escapeHtml(item.name)} x${item.qty}</span><span>${formatRupiah(item.price * item.qty)}</span></div>`;
+    });
+    const promoText = transactionData.promoCode && transactionData.promoCode !== '-' ? transactionData.promoCode : '-';
+    // Gunakan data toko terbaru dari storeInfo
+    const receiptHtml = `
+      <div style="text-align: center; margin-bottom: 8px;">
+        <div style="font-size: 16px; font-weight: bold;">${escapeHtml(storeInfo.name)}</div>
+        <div style="font-size: 10px;">${escapeHtml(storeInfo.address)}</div>
+        <div>Telp: ${escapeHtml(storeInfo.phone)}</div>
+        <div>${dateStr}</div>
+        <div style="border-top: 1px dashed #000; margin: 8px 0;"></div>
+      </div>
+      <div style="margin-bottom: 8px;">${itemsHtml}</div>
+      <div style="border-top: 1px dashed #000; margin: 6px 0;"></div>
+      <div style="display: flex; justify-content: space-between;"><span>Subtotal</span><span>${formatRupiah(transactionData.subtotal)}</span></div>
+      <div style="display: flex; justify-content: space-between;"><span>Diskon (${promoText})</span><span>${formatRupiah(transactionData.discount)}</span></div>
+      <div style="display: flex; justify-content: space-between;"><span>Pajak ${transactionData.taxRate}%</span><span>${formatRupiah(transactionData.taxAmount)}</span></div>
+      <div style="border-top: 1px solid #000; margin: 6px 0; font-weight: bold;"><div style="display: flex; justify-content: space-between;"><span>TOTAL</span><span>${formatRupiah(transactionData.total)}</span></div></div>
+      <div style="text-align: center; margin-top: 12px; font-size: 10px;">${escapeHtml(storeInfo.footer)}</div>
+      <div style="text-align: center; font-size: 9px;">*** Struk resmi Soma Chicken ***</div>
+    `;
+    contentDiv.innerHTML = receiptHtml;
+    modal.classList.remove('hidden');
+
+    // Cetak thermal
+    const printBtn = document.getElementById('printThermalBtn');
+    const newPrintHandler = () => {
+      document.title = 'Struk Soma Chicken';
+      window.print();
+      document.title = 'POS Soma Chicken';
+    };
+    printBtn.removeEventListener('click', newPrintHandler);
+    printBtn.addEventListener('click', newPrintHandler);
+  }
+
+  // Proses transaksi utama -> simpan, lalu popup
+  function processTransaction() {
+    if (cart.length === 0) { alert('Keranjang kosong!'); return; }
+    const subtotal = getSubtotal();
+    const promoSelect = document.getElementById('promoSelect');
+    const promoCode = promoSelect ? promoSelect.value : '';
+    const discount = getAppliedDiscount(subtotal, promoCode);
+    const afterDiscount = subtotal - discount;
+    const taxAmount = calculateTax(afterDiscount);
+    const total = afterDiscount + taxAmount;
+    const newTransaction = {
+      id: generateId(),
+      date: new Date().toISOString(),
+      items: cart.map(item => ({ name: item.name, qty: item.quantity, price: item.price })),
+      subtotal: subtotal,
+      discount: discount,
+      taxAmount: taxAmount,
+      total: total,
+      promoCode: promoCode || '-',
+      taxRate: taxRate
+    };
+    transactions.unshift(newTransaction);
+    saveData();
+    showReceiptPopup(newTransaction);
+    cart = [];
+    renderCart();
+    updateCartSummary();
+    renderReportTable();
+    renderAll();
+    if(promoSelect) promoSelect.value = '';
+    updateCartSummary();
+  }
+
+  // Render All
+  function renderAll() {
+    renderMenuGrid();
+    renderCart();
+    renderPromoSelect();
+    renderMenuTable();
+    renderPromoTable();
+    renderReportTable();
+    updateCartSummary();
+  }
+  function renderMenuGrid() {
+    const searchTerm = document.getElementById('searchMenu')?.value.toLowerCase() || '';
+    const filtered = menus.filter(m => m.name.toLowerCase().includes(searchTerm));
+    const container = document.getElementById('menuGrid');
+    if(filtered.length === 0) { container.innerHTML = '<div class="col-span-full text-center text-gray-400 py-8">Menu tidak ditemukan</div>'; return; }
+    container.innerHTML = filtered.map(menu => `
+      <div class="bg-white border rounded-xl p-4 shadow-sm card-hover">
+        <div><h3 class="font-bold">${escapeHtml(menu.name)}</h3><p class="text-sm text-gray-500">${escapeHtml(menu.category || 'Menu')}</p><span class="text-red-700 font-bold">${formatRupiah(menu.price)}</span></div>
+        <button data-id="${menu.id}" data-name="${escapeHtml(menu.name)}" data-price="${menu.price}" class="add-to-cart-btn mt-3 w-full bg-red-50 hover:bg-red-100 text-red-700 py-1 rounded-lg"><i class="fas fa-plus-circle"></i> Tambah</button>
+      </div>
+    `).join('');
+    document.querySelectorAll('.add-to-cart-btn').forEach(btn => btn.addEventListener('click', (e) => { addToCart(btn.dataset.id, btn.dataset.name, parseInt(btn.dataset.price)); }));
+  }
+  function addToCart(id, name, price) {
+    const existing = cart.find(item => item.menuId === id);
+    if(existing) existing.quantity += 1;
+    else cart.push({ menuId: id, name: name, price: price, quantity: 1 });
+    renderCart(); updateCartSummary();
+  }
+  function renderCart() {
+    const container = document.getElementById('cartItems');
+    if (cart.length === 0) { container.innerHTML = '<div class="text-center text-gray-400 py-6">Keranjang kosong</div>'; return; }
+    container.innerHTML = cart.map((item, idx) => `
+      <div class="flex justify-between items-center bg-white p-2 rounded-lg shadow-sm border">
+        <div class="flex-1"><span class="font-medium">${escapeHtml(item.name)}</span><div class="text-xs">${formatRupiah(item.price)}</div></div>
+        <div class="flex gap-2"><button data-index="${idx}" class="cart-qty-minus bg-gray-200 w-6 h-6 rounded-full">-</button><span>${item.quantity}</span><button data-index="${idx}" class="cart-qty-plus bg-gray-200 w-6 h-6 rounded-full">+</button><button data-index="${idx}" class="cart-remove text-red-500"><i class="fas fa-trash-alt"></i></button></div>
+        <div class="ml-2 font-semibold">${formatRupiah(item.price * item.quantity)}</div>
+      </div>
+    `).join('');
+    document.querySelectorAll('.cart-qty-minus').forEach(btn => btn.addEventListener('click', (e) => { let idx = btn.dataset.index; if(cart[idx].quantity>1) cart[idx].quantity--; else cart.splice(idx,1); renderCart(); updateCartSummary(); }));
+    document.querySelectorAll('.cart-qty-plus').forEach(btn => btn.addEventListener('click', (e) => { let idx = btn.dataset.index; cart[idx].quantity++; renderCart(); updateCartSummary(); }));
+    document.querySelectorAll('.cart-remove').forEach(btn => btn.addEventListener('click', (e) => { let idx = btn.dataset.index; cart.splice(idx,1); renderCart(); updateCartSummary(); }));
+  }
+  function renderMenuTable() {
+    const tbody = document.getElementById('menuTableBody');
+    tbody.innerHTML = menus.map(menu => `<tr><td class="p-2">${menu.id.slice(0,6)}</td><td>${escapeHtml(menu.name)}</td><td>${formatRupiah(menu.price)}</td><td>${escapeHtml(menu.category)}</td><td><button data-id="${menu.id}" class="editMenuBtn text-blue-600 mr-2"><i class="fas fa-edit"></i></button><button data-id="${menu.id}" class="deleteMenuBtn text-red-500"><i class="fas fa-trash"></i></button></td></tr>`).join('');
+    document.querySelectorAll('.editMenuBtn').forEach(btn => btn.addEventListener('click', () => openMenuModal(btn.dataset.id)));
+    document.querySelectorAll('.deleteMenuBtn').forEach(btn => btn.addEventListener('click', () => { if(confirm('Hapus menu?')) { menus = menus.filter(m => m.id != btn.dataset.id); saveData(); renderAll(); } }));
+  }
+  function openMenuModal(id=null){ const modal = document.getElementById('menuModal'); document.getElementById('menuModalTitle').innerText = id ? 'Edit Menu' : 'Tambah Menu'; document.getElementById('editMenuId').value = id || ''; if(id){ const m = menus.find(x=>x.id==id); if(m){ document.getElementById('menuName').value=m.name; document.getElementById('menuPrice').value=m.price; document.getElementById('menuCategory').value=m.category||''; } } else { document.getElementById('menuName').value=''; document.getElementById('menuPrice').value=''; document.getElementById('menuCategory').value=''; } modal.classList.remove('hidden'); }
+  function saveMenu(){ const id = document.getElementById('editMenuId').value; const name = document.getElementById('menuName').value.trim(); const price = parseInt(document.getElementById('menuPrice').value); const category = document.getElementById('menuCategory').value.trim(); if(!name||isNaN(price)||price<=0){ alert('Data tidak valid'); return; } if(id){ const idx = menus.findIndex(m=>m.id==id); if(idx!==-1) menus[idx]={...menus[idx],name,price,category}; } else { menus.push({id:generateId(),name,price,category}); } saveData(); closeMenuModal(); renderAll(); }
+  function closeMenuModal(){ document.getElementById('menuModal').classList.add('hidden'); }
+  function renderPromoTable(){ const tbody = document.getElementById('promoTableBody'); tbody.innerHTML = promos.map(p => `<tr><td>${escapeHtml(p.code)}</td><td>${p.type==='percentage'?'Persen':'Nominal'}</td><td>${p.type==='percentage'?p.value+'%':formatRupiah(p.value)}</td><td>${p.active?'Aktif':'Nonaktif'}</td><td><button data-id="${p.id}" class="editPromoBtn text-blue-600 mr-2"><i class="fas fa-edit"></i></button><button data-id="${p.id}" class="deletePromoBtn text-red-500"><i class="fas fa-trash"></i></button></td></tr>`).join('');
+    document.querySelectorAll('.editPromoBtn').forEach(btn=>btn.addEventListener('click',()=>openPromoModal(btn.dataset.id))); document.querySelectorAll('.deletePromoBtn').forEach(btn=>btn.addEventListener('click',()=>{if(confirm('Hapus promo?')){promos=promos.filter(p=>p.id!=btn.dataset.id);saveData();renderAll();}})); }
+  function openPromoModal(id=null){ const modal = document.getElementById('promoModal'); document.getElementById('promoModalTitle').innerText = id?'Edit Promo':'Tambah Promo'; document.getElementById('editPromoId').value=id||''; if(id){ const promo = promos.find(p=>p.id==id); if(promo){ document.getElementById('promoCode').value=promo.code; document.getElementById('promoType').value=promo.type; document.getElementById('promoValue').value=promo.value; document.getElementById('promoActive').checked=promo.active; } } else { document.getElementById('promoCode').value=''; document.getElementById('promoType').value='percentage'; document.getElementById('promoValue').value=''; document.getElementById('promoActive').checked=true; } modal.classList.remove('hidden'); }
+  function savePromo(){ const id = document.getElementById('editPromoId').value; const code = document.getElementById('promoCode').value.trim().toUpperCase(); const type = document.getElementById('promoType').value; const value = parseInt(document.getElementById('promoValue').value); const active = document.getElementById('promoActive').checked; if(!code||isNaN(value)||value<=0){ alert('Data promo tidak valid'); return; } if(type==='percentage' && value>100){ alert('Maksimal 100%'); return; } if(id){ const idx = promos.findIndex(p=>p.id==id); if(idx!==-1) promos[idx]={...promos[idx],code,type,value,active}; } else { if(promos.some(p=>p.code===code)){ alert('Kode sudah ada'); return; } promos.push({id:generateId(),code,type,value,active}); } saveData(); closePromoModal(); renderAll(); }
+  function closePromoModal(){ document.getElementById('promoModal').classList.add('hidden'); }
+  function renderReportTable(){ const tbody = document.getElementById('reportTableBody'); if(transactions.length===0){ tbody.innerHTML='<tr><td colspan="8" class="text-center py-6">Belum ada transaksi</td></tr>'; return; } tbody.innerHTML = transactions.map(tr => `<tr class="border-b text-sm"><td>${tr.id.slice(0,8)}</td><td>${new Date(tr.date).toLocaleString('id-ID')}</td><td class="max-w-xs truncate">${tr.items.map(i=>`${i.name} x${i.qty}`).join(', ').slice(0,50)}</td><td>${formatRupiah(tr.subtotal)}</td><td>${formatRupiah(tr.discount)}</td><td>${formatRupiah(tr.taxAmount)} (${tr.taxRate}%)</td><td>${formatRupiah(tr.total)}</td><td>${tr.promoCode}</td></tr>`).join(''); }
+  function downloadExcel(){ if(transactions.length===0){ alert('Tidak ada data'); return; } const dataExport = transactions.map(t=>({'ID Transaksi':t.id,'Tanggal':new Date(t.date).toLocaleString('id-ID'),'Item (Nama x Qty)':t.items.map(i=>`${i.name} (${i.qty})`).join('; '),'Subtotal':t.subtotal,'Diskon':t.discount,'Pajak':t.taxAmount,'Total Bayar':t.total,'Kode Promo':t.promoCode,'Rate Pajak %':t.taxRate})); const ws = XLSX.utils.json_to_sheet(dataExport); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Laporan Soma'); XLSX.writeFile(wb, `laporan_soma_${new Date().toISOString().slice(0,19)}.xlsx`); }
+  function escapeHtml(str){ if(!str) return ''; return str.replace(/[&<>]/g, function(m){ if(m==='&') return '&amp;'; if(m==='<') return '&lt;'; if(m==='>') return '&gt;'; return m;}); }
+
+  // Login & init
+  function initLogin() {
+    document.getElementById('loginBtn').addEventListener('click', () => {
+      const user = document.getElementById('loginUsername').value;
+      const pass = document.getElementById('loginPassword').value;
+      if(user === 'admin' && pass === 'admin') {
+        document.getElementById('loginContainer').style.display = 'none';
+        document.getElementById('appContent').style.display = 'block';
+        loadData(); renderAll(); initTabs();
+      } else alert('Username atau password salah! (admin/admin)');
+    });
+  }
+  function initTabs() {
+    const tabs = document.querySelectorAll('.tab-btn');
+    const contents = document.querySelectorAll('.tab-content');
+    tabs.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const tabId = btn.dataset.tab;
+        contents.forEach(c => c.classList.add('hidden'));
+        document.getElementById(`${tabId}Tab`).classList.remove('hidden');
+        tabs.forEach(b => { b.classList.remove('active-tab', 'text-red-600', 'border-red-600'); b.classList.add('text-gray-600'); });
+        btn.classList.add('active-tab', 'text-red-600', 'border-red-600');
+        if(tabId === 'cashier') { renderMenuGrid(); renderPromoSelect(); renderCart(); updateCartSummary(); }
+        if(tabId === 'menu') renderMenuTable();
+        if(tabId === 'promo') renderPromoTable();
+        if(tabId === 'report') renderReportTable();
+        if(tabId === 'tax') updateTaxUI();
+        if(tabId === 'store') updateStoreUI();
+      });
+    });
+    document.getElementById('saveTaxBtn')?.addEventListener('click', () => { let newTax = parseFloat(document.getElementById('taxRateInput').value); if(isNaN(newTax)) newTax=0; taxRate=newTax; saveData(); updateTaxUI(); updateCartSummary(); alert(`Pajak menjadi ${taxRate}%`); });
+    document.getElementById('saveStoreBtn')?.addEventListener('click', () => {
+      storeInfo.name = document.getElementById('storeName').value.trim() || "SOMA CHICKEN";
+      storeInfo.address = document.getElementById('storeAddress').value.trim() || "Jl. Raya No.123, Kediri";
+      storeInfo.phone = document.getElementById('storePhone').value.trim() || "0812-3456-7890";
+      storeInfo.footer = document.getElementById('storeFooter').value.trim() || "Terima kasih telah berbelanja";
+      saveData();
+      alert('Data toko berhasil disimpan! Akan langsung terpakai di struk berikutnya.');
+    });
+    document.getElementById('logoutBtn')?.addEventListener('click', () => { document.getElementById('appContent').style.display = 'none'; document.getElementById('loginContainer').style.display = 'flex'; cart = []; });
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    initLogin();
+    document.getElementById('clearCartBtn')?.addEventListener('click', () => { cart = []; renderCart(); updateCartSummary(); });
+    document.getElementById('checkoutBtn')?.addEventListener('click', processTransaction);
+    document.getElementById('searchMenu')?.addEventListener('input', () => renderMenuGrid());
+    document.getElementById('openMenuModalBtn')?.addEventListener('click', () => openMenuModal());
+    document.getElementById('closeMenuModal')?.addEventListener('click', closeMenuModal);
+    document.getElementById('saveMenuBtn')?.addEventListener('click', saveMenu);
+    document.getElementById('openPromoModalBtn')?.addEventListener('click', () => openPromoModal());
+    document.getElementById('closePromoModal')?.addEventListener('click', closePromoModal);
+    document.getElementById('savePromoBtn')?.addEventListener('click', savePromo);
+    document.getElementById('downloadExcelBtn')?.addEventListener('click', downloadExcel);
+    document.getElementById('closeReceiptModalBtn')?.addEventListener('click', () => document.getElementById('receiptModal').classList.add('hidden'));
+    document.getElementById('cancelReceiptBtn')?.addEventListener('click', () => document.getElementById('receiptModal').classList.add('hidden'));
+  });
+</script>
+</body>
+</html>
